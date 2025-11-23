@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spirit Airline Ticket Generator</title>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script src="https://js.stripe.com/v3/"></script>
+<script src="https://js.paystack.co/v1/inline.js"></script>
+<style>
+body { font-family: Arial, sans-serif; background: #fef3c7; margin: 0; padding: 0; }
+.container { max-width: 900px; margin: 20px auto; padding: 20px; background: #fff; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+h1 { text-align: center; color: #333; }
+button { cursor: pointer; margin: 5px 0; padding: 10px 15px; border: none; border-radius: 6px; color: #fff; font-weight: bold; }
+button:disabled { opacity: 0.6; cursor: not-allowed; }
+#downloadAll { background: #2563eb; }
+#stripePay { background: #6772e5; }
+#paystackPay { background: #00a64f; }
+.ticket { border: 2px solid #fbbf24; padding: 15px; margin: 15px 0; border-radius: 12px; background: #fff7ed; }
+input, select { width: 100%; padding: 8px; margin: 5px 0 15px 0; border-radius: 6px; border: 1px solid #ccc; }
+label { font-weight: bold; }
+</style>
+</head>
+<body>
+<div class="container">
+<h1>Spirit Airline Ticket Generator</h1>
+
+<!-- Ticket Form -->
+<div id="ticketForm">
+  <label>Customer Name</label>
+  <input type="text" id="customerName" placeholder="AHMAD / ISRAH">
+  
+  <label>Number of Travelers</label>
+  <select id="travelers">
+    <option>1 Adult</option>
+    <option>2 Adults</option>
+    <option>3 Adults</option>
+  </select>
+  
+  <label>From City</label>
+  <input type="text" id="fromLocation" placeholder="MCT">
+  
+  <label>To City</label>
+  <input type="text" id="toLocation" placeholder="LHR">
+  
+  <label>Departure Time</label>
+  <input type="text" id="departure" placeholder="1:05 PM">
+  
+  <label>Arrival Time</label>
+  <input type="text" id="arrival" placeholder="5:25 PM">
+  
+  <label>Seat Info</label>
+  <input type="text" id="seatInfo" placeholder="11E | Gate A2 | Group 6B">
+  
+  <label>Total Price</label>
+  <input type="text" id="totalPrice" placeholder="$3,121.00">
+  
+  <label>Custom Note</label>
+  <input type="text" id="customNote" placeholder="Print this e-ticket or show on mobile">
+  
+  <button id="generateTicket" style="background:#f59e0b;">Generate Ticket</button>
+  <button id="loadJSON" style="background:#10b981;">Load Sample Tickets (JSON)</button>
+</div>
+
+<!-- Generated Tickets -->
+<div id="ticketsContainer"></div>
+
+<!-- Free/Premium Section -->
+<div id="premiumSection">
+  <p id="premiumMsg"></p>
+  <button id="stripePay">Pay with Stripe</button>
+  <button id="paystackPay">Pay with Paystack</button>
+</div>
+
+<!-- Download All -->
+<button id="downloadAll">Download All PDFs/Images</button>
+</div>
+
+<script>
+let tickets = [];
+const freeLimit = 1;
+
+// Local Storage Flags
+if(!localStorage.getItem('freeDownloadUsed')) localStorage.setItem('freeDownloadUsed','false');
+if(!localStorage.getItem('premiumUnlocked')) localStorage.setItem('premiumUnlocked','false');
+
+const updatePremiumMsg = () => {
+  const freeUsed = localStorage.getItem('freeDownloadUsed') === 'true';
+  const premium = localStorage.getItem('premiumUnlocked') === 'true';
+  const msg = document.getElementById('premiumMsg');
+  if(premium) {
+    msg.textContent = "Premium unlocked! You can download unlimited tickets.";
+  } else if(freeUsed) {
+    msg.textContent = "You have used your free download. Pay to unlock premium.";
+  } else {
+    msg.textContent = "You have 1 free download available.";
+  }
+};
+updatePremiumMsg();
+
+// Generate Ticket from Form
+document.getElementById('generateTicket').addEventListener('click', () => {
+  const ticket = {
+    customerName: document.getElementById('customerName').value,
+    travelers: document.getElementById('travelers').value,
+    fromLocation: document.getElementById('fromLocation').value,
+    toLocation: document.getElementById('toLocation').value,
+    departure: document.getElementById('departure').value,
+    arrival: document.getElementById('arrival').value,
+    seatInfo: document.getElementById('seatInfo').value,
+    totalPrice: document.getElementById('totalPrice').value,
+    customNote: document.getElementById('customNote').value
+  };
+  tickets.push(ticket);
+  renderTickets();
+});
+
+// Load Sample Tickets (JSON)
+const sampleTickets = [
+  {
+    customerName: "AHMAD / ISRAH",
+    travelers: "1 Adult",
+    fromLocation: "MCT",
+    toLocation: "LHR",
+    departure: "1:05 PM",
+    arrival: "5:25 PM",
+    seatInfo: "11E | Gate A2 | Group 6B",
+    totalPrice: "$3,121.00",
+    customNote: "Print this e-ticket or show on mobile"
+  },
+  {
+    customerName: "KATHERINE LUCY",
+    travelers: "2 Adults",
+    fromLocation: "LHR",
+    toLocation: "IAH",
+    departure: "9:00 AM",
+    arrival: "1:45 PM",
+    seatInfo: "12A | Gate B4 | Group 7C",
+    totalPrice: "$2,850.00",
+    customNote: "Bring ID for verification"
+  }
+];
+
+document.getElementById('loadJSON').addEventListener('click', () => {
+  tickets = [...tickets, ...sampleTickets];
+  renderTickets();
+});
+
+// Render Tickets
+function renderTickets() {
+  const container = document.getElementById('ticketsContainer');
+  container.innerHTML = '';
+  tickets.forEach((t,i)=>{
+    const div = document.createElement('div');
+    div.className = 'ticket';
+    div.id = 'ticket-'+i;
+    div.innerHTML = `
+      <h2>SPIRIT AIRLINE E-TICKET</h2>
+      <p><strong>Passenger:</strong> ${t.customerName}</p>
+      <p><strong>Travelers:</strong> ${t.travelers}</p>
+      <p><strong>From:</strong> ${t.fromLocation}</p>
+      <p><strong>To:</strong> ${t.toLocation}</p>
+      <p><strong>Departure:</strong> ${t.departure}</p>
+      <p><strong>Arrival:</strong> ${t.arrival}</p>
+      <p><strong>Seat Info:</strong> ${t.seatInfo}</p>
+      <p><strong>Total Price:</strong> ${t.totalPrice}</p>
+      <p>${t.customNote}</p>
+    `;
+    container.appendChild(div);
+  });
+}
+
+// Download All Tickets
+document.getElementById('downloadAll').addEventListener('click', async ()=>{
+  const freeUsed = localStorage.getItem('freeDownloadUsed') === 'true';
+  const premium = localStorage.getItem('premiumUnlocked') === 'true';
+  if(freeUsed && !premium) { alert('Free download used. Unlock premium to download more.'); return; }
+  
+  for(let i=0;i<tickets.length;i++){
+    const element = document.getElementById('ticket-'+i);
+    await html2pdf().from(element).set({margin:5, filename:`ticket-${i+1}.pdf`, html2canvas:{scale:2}, jsPDF:{orientation:'portrait', unit:'mm', format:'a4'}}).save();
+  }
+  localStorage.setItem('freeDownloadUsed','true');
+  updatePremiumMsg();
+});
+
+// Stripe Payment Link
+document.getElementById('stripePay').addEventListener('click',()=>{
+  // 🔹 Replace this link with your Stripe Payment Link
+  window.open('https://buy.stripe.com/test_28E5kDeH89j69OLdqY9fW00');
+});
+
+// Paystack Inline Payment
+document.getElementById('paystackPay').addEventListener('click',()=>{
+  let handler = PaystackPop.setup({
+    key: 'pk_test_79efe6858a5e537a96c73b6a09114f8c8cf84214', // 🔹 Replace with your Paystack Public Key
+    email: 'customer@example.com', 
+    amount: 10000, // amount in kobo (100 Naira = 10000 kobo)
+    currency: "NGN",
+    callback: function(response){
+      alert('Payment successful! Ref: '+response.reference);
+      localStorage.setItem('premiumUnlocked','true');
+      updatePremiumMsg();
+    },
+    onClose: function(){
+      alert('Payment window closed.');
+    }
+  });
+  handler.openIframe();
+});
+</script>
+</body>
+</html>
